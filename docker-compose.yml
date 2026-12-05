@@ -1,0 +1,30 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vahana_whiteway
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vahana_dev_pass}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-vahana_dev_pass}@postgres:5432/vahana_whiteway
+      JWT_SECRET: ${JWT_SECRET:-dev_only_replace_in_prod_64_chars}
+      CORS_ORIGIN: http://localhost:5173,https://jaguar9369.github.io,capacitor://localhost
+    ports:
+      - "4000:4000"
+
+volumes:
+  pgdata:

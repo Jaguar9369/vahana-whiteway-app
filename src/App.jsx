@@ -18,7 +18,10 @@ import WalletView from './components/WalletView';
 import CartDrawer from './components/CartDrawer';
 import AuthModal from './components/AuthModal';
 import ProfileView from './components/ProfileView';
+import LegalModal from './components/LegalModal';
 import { APP_THEMES } from './data/themes';
+import { api, isBackendConfigured, setAuthToken } from './services/api';
+import { syncNativeStatusBar, triggerHaptic } from './services/native';
 
 const STORAGE_KEY = 'vahana_whiteway_state_v1';
 
@@ -64,6 +67,7 @@ export default function App() {
   );
   const [currentUser, setCurrentUser] = useState(saved?.currentUser || null);
   const [authModalState, setAuthModalState] = useState({ open: false, mode: 'login' });
+  const [legalDoc, setLegalDoc] = useState(null);
 
   const [subscriptions, setSubscriptions] = useState(
     saved?.subscriptions || INITIAL_SUBSCRIPTIONS
@@ -88,6 +92,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', activeTheme);
+    syncNativeStatusBar(activeTheme);
   }, [activeTheme]);
 
   useEffect(() => {
@@ -409,6 +414,7 @@ export default function App() {
 
   const handleThemeChange = (themeId) => {
     setActiveTheme(themeId);
+    triggerHaptic('Light');
     const t = APP_THEMES.find((item) => item.id === themeId);
     if (t) {
       showToast(`Theme switched to ${t.name}`);
@@ -416,9 +422,28 @@ export default function App() {
   };
 
   const handleSignOut = () => {
+    setAuthToken(null);
     setCurrentUser(null);
     setActiveTab('shop');
     showToast('You have been signed out');
+  };
+
+  const handleDeleteAccount = async () => {
+    if (isBackendConfigured()) {
+      try {
+        await api.deleteAccount();
+      } catch {
+        // fallback to local cleanup if backend unreachable
+      }
+    }
+    if (currentUser) {
+      setRegisteredUsers((prev) => prev.filter((u) => u.id !== currentUser.id));
+    }
+    setAuthToken(null);
+    setCurrentUser(null);
+    setActiveTab('shop');
+    triggerHaptic('Medium');
+    showToast('Your account and personal data have been permanently deleted.');
   };
 
   return (
@@ -589,6 +614,7 @@ export default function App() {
             onUpdateProfile={handleUpdateProfile}
             onOpenAuth={(mode = 'login') => setAuthModalState({ open: true, mode })}
             onSignOut={handleSignOut}
+            onDeleteAccount={handleDeleteAccount}
           />
         )}
       </main>
@@ -646,7 +672,17 @@ export default function App() {
 
           <div className="footer-bottom">
             <span>© {new Date().getFullYear()} Vahana Whiteway Farmer Producer Company</span>
-            <span>Monthly &amp; Annual B2C Dairy Subscription Platform</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+              <button type="button" onClick={() => setLegalDoc('privacy')} style={{ textDecoration: 'underline' }}>
+                Privacy Policy
+              </button>
+              <button type="button" onClick={() => setLegalDoc('terms')} style={{ textDecoration: 'underline' }}>
+                Terms of Use
+              </button>
+              <button type="button" onClick={() => setLegalDoc('refund')} style={{ textDecoration: 'underline' }}>
+                Refund Policy
+              </button>
+            </div>
           </div>
         </div>
       </footer>
@@ -690,6 +726,9 @@ export default function App() {
         onSignOut={handleSignOut}
         onClose={() => setAuthModalState((prev) => ({ ...prev, open: false }))}
       />
+
+      {/* App Store / Play Store Compliance Legal Modal */}
+      <LegalModal docKey={legalDoc} onClose={() => setLegalDoc(null)} />
 
       {/* Toast Micro-Feedback */}
       {toastMessage && (

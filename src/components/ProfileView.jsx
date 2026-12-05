@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { LOCALITIES } from '../data/catalog';
 import { APP_THEMES } from '../data/themes';
+import { isNativePlatform, pickNativeProfilePhoto } from '../services/native';
 
 function resizeAvatarToDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -53,6 +54,7 @@ export default function ProfileView({
   onUpdateProfile,
   onOpenAuth,
   onSignOut,
+  onDeleteAccount,
 }) {
   const fileInputRef = useRef(null);
 
@@ -72,6 +74,8 @@ export default function ProfileView({
   const [receiptWallet, setReceiptWallet] = useState(currentUser?.receiptPrefs?.wallet ?? true);
 
   const [sampleReceiptOpen, setSampleReceiptOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
   // Prompt login if visitor lands directly on Profile while logged out
   if (!currentUser) {
@@ -114,6 +118,17 @@ export default function ProfileView({
       </section>
     );
   }
+
+  const handleTriggerPhotoUpload = async () => {
+    if (isNativePlatform()) {
+      const nativeDataUrl = await pickNativeProfilePhoto();
+      if (nativeDataUrl) {
+        onUpdateProfile({ avatarUrl: nativeDataUrl }, 'Profile picture updated!');
+        return;
+      }
+    }
+    fileInputRef.current?.click();
+  };
 
   const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -219,7 +234,7 @@ export default function ProfileView({
                     type="button"
                     id="upload-avatar-trigger"
                     className="avatar-cam-btn"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={handleTriggerPhotoUpload}
                     aria-label="Upload profile picture"
                   >
                     <Camera size={15} />
@@ -510,7 +525,103 @@ export default function ProfileView({
             })}
           </div>
         </div>
+
+        {/* Apple Guideline 5.1.1(v) — Mandatory In-App Account Deletion */}
+        <div
+          style={{
+            marginTop: 18,
+            display: 'flex',
+            justifyContent: 'flex-end',
+          }}
+        >
+          <button
+            type="button"
+            id="open-delete-account-btn"
+            className="btn btn--ghost btn--sm"
+            style={{ color: 'var(--brand-terracotta)', fontSize: '0.78rem' }}
+            onClick={() => {
+              setDeleteConfirmText('');
+              setDeleteModalOpen(true);
+            }}
+          >
+            <Trash2 size={14} aria-hidden="true" />
+            <span>Delete Account Permanently</span>
+          </button>
+        </div>
       </div>
+
+      {/* Permanent Account Deletion Modal */}
+      {deleteModalOpen && (
+        <div
+          className="overlay-backdrop overlay-backdrop--modal"
+          onClick={() => setDeleteModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-title"
+        >
+          <div className="modal-sheet" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-header">
+              <h3 id="delete-account-title" style={{ fontSize: '1.15rem', color: 'var(--brand-terracotta)' }}>
+                Delete Account Permanently?
+              </h3>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setDeleteModalOpen(false)}
+                aria-label="Cancel account deletion"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="sheet-body" style={{ gap: 14 }}>
+              <p style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
+                This permanently erases your Vahana Whiteway account (<strong>+91 {currentUser.phone}</strong>),
+                delivery address, saved profile photo, email preferences, and active subscriptions.
+                This action cannot be undone.
+              </p>
+              <div className="form-field">
+                <label htmlFor="delete-confirm-input">Type DELETE to confirm</label>
+                <input
+                  id="delete-confirm-input"
+                  type="text"
+                  className="text-input"
+                  placeholder="DELETE"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="sheet-footer" style={{ display: 'flex', gap: 10 }}>
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                style={{ flex: 1 }}
+                onClick={() => setDeleteModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                id="confirm-delete-account-btn"
+                className="btn btn--sm"
+                style={{
+                  flex: 1,
+                  background: 'var(--brand-terracotta)',
+                  color: 'white',
+                  opacity: deleteConfirmText.trim().toUpperCase() === 'DELETE' ? 1 : 0.45,
+                }}
+                disabled={deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                onClick={() => {
+                  setDeleteModalOpen(false);
+                  onDeleteAccount();
+                }}
+              >
+                Permanently Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Sample Email Receipt Preview Modal */}
       {sampleReceiptOpen && (
